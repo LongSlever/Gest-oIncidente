@@ -1,0 +1,31 @@
+# docker-compose.yml
+# Descrição: Sobe o banco PostgreSQL (serviço "db") e o pgAdmin para gerenciar o banco via navegador.
+
+services:
+  db:
+    image: postgres:16                  # Imagem oficial do Postgres
+    container_name: pix_incidents_db    # Nome do container (facilita comandos/diagnóstico)
+    restart: unless-stopped             # Reinicia se cair, exceto se parado manualmente
+    environment:
+      POSTGRES_USER: app                # Usuário padrão que vamos usar no Prisma
+      POSTGRES_PASSWORD: app            # Senha do usuário
+      POSTGRES_DB: pix_incidents        # Nome do banco de dados
+    ports:
+      - "5432:5432"                     # Expõe a porta 5432 para a máquina
+    volumes:
+      - db_data:/var/lib/postgresql/data # Persistência (dados não somem ao reiniciar)
+
+  pgadmin:
+    image: dpage/pgadmin4:8             # GUI web para gerenciar o Postgres
+    container_name: pix_incidents_pgadmin
+    restart: unless-stopped
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@local # Login do pgAdmin
+      PGADMIN_DEFAULT_PASSWORD: admin    # Senha do pgAdmin
+    ports:
+      - "5050:80"                        # Acessa pgAdmin em http://localhost:5050
+    depends_on:
+      - db
+
+volumes:
+  db_data:

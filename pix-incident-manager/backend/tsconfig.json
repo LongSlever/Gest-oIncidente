@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "target": "ES2020",             // JS moderno (async/await nativo, etc.)
+    "module": "ES2020",             // usa módulos ES (import/export)
+    "moduleResolution": "Bundler",  // resolve import igual bundlers/tsx (suporta .js no import TS)
+    "outDir": "dist",               // onde vai o JS compilado se rodar "npm run build"
+    "rootDir": "src",               // de onde sai o TS
+    "strict": true,                 // ativa checks rigorosos (bom pra qualidade)
+    "esModuleInterop": true,        // facilita importar libs CommonJS (tipo express)
+    "skipLibCheck": true            // compila mais rápido ignorando .d.ts de libs
+  },
+  "include": ["src"]
+}

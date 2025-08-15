@@ -1,0 +1,187 @@
+/// Gera o client do Prisma (lib de acesso ao banco)
+generator client {
+  provider = "prisma-client-js"
+}
+
+/// Fonte de dados: Postgres via variável de ambiente
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// Cliente impactado pelos incidentes do PIX Automático.
+model Client {
+  id           String     @id @default(cuid()) /// Identificador único.
+  name         String /// Nome do cliente.
+  externalId   String?    @unique /// ID no seu ERP/SaaS (único).
+  contactEmail String? /// E-mail de contato.
+  isActive     Boolean    @default(true) /// Soft delete: se false, ocultar nas telas.
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+  incidents    Incident[] /// Incidentes relacionados.
+
+  @@index([name]) /// Busca por nome.
+}
+
+/// Catálogo de códigos de erro conhecidos do PIX Automático
+model ErrorCode {
+  id            String      @id @default(cuid())
+  code          String      @unique /// Ex.: UNKNOWN_ERROR, INSUFFICIENT_BALANCE
+  title         String /// Título amigável
+  description   String /// Descrição do erro
+  impact        Impact /// Impacto esperado
+  probableCause String? /// Causa provável
+  status        ErrorStatus @default(ACTIVE) /// Se código está ativo/arquivado
+  workaround    String? /// Solução temporária sugerida
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+  incidents     Incident[] /// Incidentes marcados com esse erro
+}
+
+/// Provedor/Banco do PIX Automático.
+model Provider {
+  id        String     @id @default(cuid())
+  name      String                                  /// Ex.: Banco X, Fornecedor Y.
+  slug      String     @unique                       /// Ex.: banco-x, prov-y.
+  apiBase   String?                                 /// URL base da API (opcional).
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  incidents Incident[]                              /// Incidentes tocados por este provedor.
+
+  @@index([name])
+}
+
+/// Incidente do PIX – com campos de liquidação.
+model Incident {
+  id              String          @id @default(cuid())
+  title           String
+  description     String
+  client          Client          @relation(fields: [clientId], references: [id])
+  clientId        String
+  errorCode       ErrorCode?      @relation(fields: [errorCodeId], references: [id])
+  errorCodeId     String?
+  provider        Provider?       @relation(fields: [providerId], references: [id])
+  providerId      String?
+  status          IncidentStatus  @default(OPEN)
+  priority        Priority        @default(MEDIUM)
+  source          Source          @default(MANUAL)
+
+  /// PIX-specific (ajuste conforme seu fluxo real)
+  tid             String?
+  endToEndId      String?
+  chargeId        String?
+  payerDocument   String?
+  merchantId      String?
+  scheduledFor    DateTime?
+  settledAt       DateTime?
+  settlementStatus SettlementStatus?
+
+  openedAt        DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  resolvedAt      DateTime?
+  slaDueAt        DateTime?
+
+  events          IncidentEvent[]
+  attachments     Attachment[]
+  attempts        PaymentAttempt[]
+
+  @@index([status, priority])
+  @@index([clientId])
+  @@index([openedAt])
+  @@index([providerId])
+  @@index([tid])
+  @@index([endToEndId])
+  @@index([chargeId])
+}
+
+/// Tentativas de cobrança associadas a um incidente.
+model PaymentAttempt {
+  id           String    @id @default(cuid())
+  incident     Incident  @relation(fields: [incidentId], references: [id])
+  incidentId   String
+  attemptNo    Int                                       /// 1ª, 2ª, 3ª tentativa...
+  requestedAt  DateTime @default(now())                  /// Quando pedimos ao provedor.
+  responseAt   DateTime?                                 /// Quando o provedor respondeu.
+  providerCode String?                                   /// Código bruto do provedor/banco.
+  providerMsg  String?                                   /// Mensagem bruta do provedor.
+  success      Boolean?                                  /// Se a tentativa deu certo.
+  tid          String?                                   /// TID retornado nesta tentativa.
+  endToEndId   String?                                   /// E2E retornado nesta tentativa.
+
+  @@index([incidentId, attemptNo])
+}
+
+/// Estado da liquidação no contexto do PIX.
+enum SettlementStatus {
+  PENDING
+  SETTLED
+  FAILED
+  CANCELLED
+}
+
+
+/// Eventos (timeline) do incidente
+model IncidentEvent {
+  id         String    @id @default(cuid())
+  incident   Incident  @relation(fields: [incidentId], references: [id])
+  incidentId String
+  type       EventType /// Tipo de evento
+  note       String? /// Observação
+  createdAt  DateTime  @default(now())
+
+  @@index([incidentId])
+}
+
+/// Anexos do incidente (ex.: comprovantes/prints)
+model Attachment {
+  id         String   @id @default(cuid())
+  incident   Incident @relation(fields: [incidentId], references: [id])
+  incidentId String
+  fileName   String /// Nome do arquivo
+  mimeType   String? /// Tipo MIME
+  sizeBytes  Int? /// Tamanho em bytes
+  url        String /// URL (S3/local/etc)
+  createdAt  DateTime @default(now())
+}
+
+/// Enums padronizados
+enum IncidentStatus {
+  OPEN
+  IN_ANALYSIS
+  WAITING_THIRD_PARTY
+  WAITING_CLIENT
+  RESOLVED
+  CANCELLED
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum Source {
+  MANUAL
+  INTEGRATION
+  IMPORT
+}
+
+enum Impact {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum ErrorStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum EventType {
+  STATUS_CHANGE
+  NOTE
+  CUSTOMER_UPDATE
+  THIRD_PARTY_UPDATE
+  ROOT_CAUSE
+}
